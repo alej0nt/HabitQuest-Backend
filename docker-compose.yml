@@ -1,0 +1,57 @@
+services:
+  # ─── Base de datos PostgreSQL ───────────────
+  db:
+    image: postgres:16-alpine
+    container_name: habitquest_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-habitquest}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-habitquest123}
+      POSTGRES_DB: ${POSTGRES_DB:-habitquest_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-habitquest}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Migraciones + Seed (corre una vez y termina) ──
+  migrate:
+    build:
+      context: .
+      target: builder
+    container_name: habitquest_migrate
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-habitquest}:${POSTGRES_PASSWORD:-habitquest123}@db:5432/${POSTGRES_DB:-habitquest_db}
+    command: >
+      sh -c "npx prisma db push --accept-data-loss && npx prisma generate && npm run seed"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  # ─── API Backend ────────────────────────────
+  api:
+    build: .
+    container_name: habitquest_api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-habitquest}:${POSTGRES_PASSWORD:-habitquest123}@db:5432/${POSTGRES_DB:-habitquest_db}
+      PORT: ${PORT:-3000}
+      NODE_ENV: ${NODE_ENV:-production}
+      JWT_SECRET: ${JWT_SECRET:-habitquest_jwt_secret_cambiar_en_prod}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-10}
+    ports:
+      - "${PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:

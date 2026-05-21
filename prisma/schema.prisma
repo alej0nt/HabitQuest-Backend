@@ -1,0 +1,138 @@
+// HabitQuest - Prisma Schema
+// Base de datos: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// MODELO: Usuario
+// HU1, HU2, HU3 - Gestión de usuarios
+// ─────────────────────────────────────────────
+model User {
+  id            Int             @id @default(autoincrement())
+  name          String
+  email         String          @unique
+  password      String
+  avatar        String?         @default("default")
+  role          Role            @default(USER)
+  playerClass   CharacterClass  @default(GUERRERO)
+  level         Int             @default(1)
+  xp            Int             @default(0)
+  xpToNextLevel Int             @default(100)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  habits        Habit[]
+  habitLogs     HabitLog[]
+  achievements  UserAchievement[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────
+// MODELO: Hábito
+// HU4, HU5, HU6, HU7 - Gestión de hábitos
+// ─────────────────────────────────────────────
+model Habit {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?
+  type        HabitType
+  difficulty  HabitDifficulty
+  xpReward    Int           // XP que otorga al completarse (RF9)
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  userId      Int
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs        HabitLog[]
+
+  @@map("habits")
+}
+
+// ─────────────────────────────────────────────
+// MODELO: Registro de hábito completado
+// HU7, HU8 - Marcar como completado + ganar XP
+// ─────────────────────────────────────────────
+model HabitLog {
+  id          Int      @id @default(autoincrement())
+  completedAt DateTime @default(now())
+  xpEarned    Int
+
+  habitId     Int
+  habit       Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  userId      Int
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("habit_logs")
+}
+
+// ─────────────────────────────────────────────
+// MODELO: Logros / Achievements
+// RF12 - Sistema de logros
+// ─────────────────────────────────────────────
+model Achievement {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String
+  icon        String?
+  condition   String   // e.g. "streak_7", "level_5", "habits_10"
+  xpReward    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  users       UserAchievement[]
+
+  @@map("achievements")
+}
+
+// Tabla pivote: logros desbloqueados por usuario
+model UserAchievement {
+  id            Int      @id @default(autoincrement())
+  unlockedAt    DateTime @default(now())
+
+  userId        Int
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  achievementId Int
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+enum Role {
+  USER
+  ADMIN
+}
+
+enum CharacterClass {
+  GUERRERO
+  MAGO
+  PICARO
+  ARQUERO
+}
+
+enum HabitType {
+  SALUD      // Ejercicio, sueño, alimentación
+  ESTUDIO    // Lectura, aprendizaje
+  PRODUCTIVIDAD
+  BIENESTAR
+  OTRO
+}
+
+enum HabitDifficulty {
+  FACIL      // XP: 10
+  MEDIA      // XP: 25
+  DIFICIL    // XP: 50
+}
